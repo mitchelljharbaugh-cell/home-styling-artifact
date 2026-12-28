@@ -23,7 +23,7 @@ Download it, read its CLAUDE.md, and follow the setup steps there. Create it as 
 
 Then open your link, add your name and start swiping. The first time you use Claude in it, you're asked for permission. Allow it.
 
-**No Claude Code?** This one is easier with Claude Code, because the photos come in 26 separate files. In a chat with Claude you can attach `index.html` and `capabilities.json` and say: "Make this index.html an artifact exactly as it is, and declare the capabilities in capabilities.json." Everything works except the swiping photos.
+**No Claude Code?** This one is easier with Claude Code, because the photos come in 91 separate files. In a chat with Claude you can attach `index.html` and `capabilities.json` and say: "Make this index.html an artifact exactly as it is, and declare the capabilities in capabilities.json." Everything works except the swiping photos.
 
 ## Use it with someone else
 
@@ -58,7 +58,7 @@ Reimagine always gives you the full plan in words. For a picture, the page gives
 
 ## Change it
 
-The page is `index.html`; there is no build step. Photos are in `photos/`, 16 to a file.
+The page is `index.html`; there is no build step. Photos are in `photos/`, a few to a file.
 
 | To change | Look for |
 | --- | --- |
