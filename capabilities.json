@@ -1,0 +1,10 @@
+{
+  "assets": {
+    "upload": "interact"
+  },
+  "db": {},
+  "sample": {
+    "images": true,
+    "webSearch": true
+  }
+}

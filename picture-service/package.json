@@ -1,0 +1,1 @@
+{"name":"room-pictures","private":true,"type":"module","engines":{"node":"22.x"},"dependencies":{"sharp":"^0.33.5"}}
