@@ -144,6 +144,8 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:40px}
 textarea.ta{width:100%;font-size:16px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:10px 12px;resize:vertical}
 .advice{white-space:pre-wrap;background:var(--band);border-radius:14px;padding:14px;margin-top:12px;font-size:15px}
 .fp{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.lnk{border:0;background:none;padding:6px 0;color:inherit;font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+#fpImg:not([hidden]){display:flex;gap:8px;flex-wrap:wrap}
 .fp img{max-height:110px;border-radius:12px;border:1px solid var(--line)}
 .rcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:10px;margin-top:14px}
 .rc{border:1px solid var(--line);border-radius:16px;background:var(--card);padding:10px;display:grid;gap:8px}
@@ -451,12 +453,20 @@ textarea.ta{width:100%;font-size:16px;border:1px solid var(--line);border-radius
 
   <div class="panel" data-panel="layout" hidden>
     <h3>Floor plan</h3>
-    <p class="mute small" style="margin:4px 0 0">Upload the listing's floor plan and Claude turns it into rooms. Or edit sizes in feet. x and z are each room's top-left corner.</p>
+    <p class="mute small" style="margin:4px 0 0">Add a picture of the floor plan: a screenshot from the listing, or a photo of a paper one. No plan? Add photos of the rooms and Claude estimates the layout.</p>
     <div class="fp">
-      <label class="btn pri">Upload floor plan<input type="file" id="fpFile" accept="image/*" hidden></label>
-      <img id="fpImg" alt="Uploaded floor plan" hidden>
-      <span class="small mute" id="fpMsg"></span>
+      <label class="btn pri" id="fpPick" for="fpFile">Add photos</label><input type="file" id="fpFile" accept="image/*" multiple hidden>
+      <span id="fpImg" hidden></span>
     </div>
+    <div class="shots" id="fpShots" style="margin-top:12px" hidden></div>
+    <div id="fpMore" hidden>
+      <label class="small mute" for="fpText" style="display:block;margin-top:12px">Anything Claude should know? (optional)</label>
+      <textarea id="fpText" rows="2" maxlength="600" placeholder="Living room is 14 ft wide. The kitchen opens onto it." style="width:100%;margin-top:4px"></textarea>
+      <div class="row" style="margin-top:10px"><button class="btn pri" id="fpGo">Build my rooms</button></div>
+    </div>
+    <p class="small mute" id="fpMsg" role="status" style="margin:10px 0 0"></p>
+    <button class="btn" id="fpBack" style="margin-top:8px" hidden>Put the old rooms back</button>
+    <p class="mute small" style="margin:18px 0 0">Room sizes are in feet. x and z are each room's top-left corner.</p>
     <div class="rcards" id="roomRows"></div>
     <div class="row" style="margin-top:12px"><button class="btn" id="addRoom">Add room</button><button class="btn" id="resetPlan">Back to sample layout</button></div>
   </div>
@@ -951,7 +961,8 @@ function fitOf(r,k,w,d){const a=r.w*r.d,cov=itemsIn(r).filter(i=>!FLAT.includes(
 const dimsKey=rs=>rs.map(r=>[r.x,r.z,r.w,r.d].join()).sort().join('|');
 const isSample=()=>dimsKey(S.plan.rooms)===dimsKey(samplePlan().rooms);
 const planBasis=()=>isSample()?'the sample layout, not a real place yet':'your floor plan';
-function basisNote(){$('#sampleNote').textContent=isSample()?'A sample layout, about 960 sq ft, to play with. Upload your own floor plan under Layout.':''}
+function basisNote(){const s=isSample();$('#sampleNote').innerHTML=s?'A sample layout, about 960 sq ft, to play with. <button class="lnk" data-fpgo>Add photos of your floor plan</button>':S.plan.approx?'Room sizes are estimated from photos. <button class="lnk" data-fpgo>Fix a size</button>':''}
+$('#sampleNote').onclick=e=>{if(!e.target.closest('[data-fpgo]'))return;$('#plan [data-p=layout]').click();const y=$('#plan [data-panel=layout]').getBoundingClientRect().top-(innerWidth<1000?$('.stage').offsetHeight+80:90);scrollBy({top:y,behavior:'smooth'})};
 const strays=()=>Object.values(S.items).filter(i=>!roomAt(i.x,i.z));
 function renderStray(){const n=strays().length;$('#stray').hidden=!n;if(n)$('#strayT').textContent=`${n} piece${n>1?'s have':' has'} ended up outside the walls.`}
 $('#strayFix').onclick=()=>{const s=strays();remember(s.map(i=>i.id));for(const it of s){const m=dimOf(it),rs=[...S.plan.rooms].sort((a,b)=>(FIT[b.type]?.includes(it.k)-FIT[a.type]?.includes(it.k))||itemsIn(a).filter(x=>x.k===it.k).length-itemsIn(b).filter(x=>x.k===it.k).length);let p=null;for(const r of rs)if(p=autoPlace(r,it.k,m.w,m.d))break;Object.assign(it,p||{x:rs[0].x+rs[0].w/2,z:rs[0].z+rs[0].d/2});saveItem(it)}syncItems();hint('Brought back inside')};
@@ -1008,26 +1019,47 @@ function showPurpose(){const r=cur();$('#purRoom').innerHTML=roomOpts(r.id);if(d
 $('#purRoom').onchange=e=>{curRoom=e.target.value;if(mode==='walk')enterRoom(curRoom);refreshPanels()};
 $('#purText').addEventListener('change',e=>{cur().purpose=e.target.value.slice(0,300);savePlan()});
 
-function showLayout(){if(document.activeElement&&$('#roomRows').contains(document.activeElement))return;$('#roomRows').innerHTML=S.plan.rooms.map(r=>`<div class="rc" data-id="${esc(r.id)}"><div class="r1"><input data-f="name" value="${esc(r.name)}" aria-label="Room name"><select data-f="type" aria-label="Room type">${TYPES.map(([v,l])=>`<option value="${v}"${v===r.type?' selected':''}>${l}</option>`).join('')}</select><button class="x" data-delroom aria-label="Delete room">✕</button></div><div class="dims">${[['x','x'],['z','z'],['w','Width'],['d','Depth']].map(([f,l])=>`<label>${l} ft<input data-f="${f}" type="number" inputmode="decimal" step="0.5" value="${r[f]}"></label>`).join('')}</div></div>`).join('');const fp=S.plan.fp;$('#fpImg').hidden=!fp;if(fp)$('#fpImg').src='/_blob/'+fp.asset}
-$('#roomRows').addEventListener('change',e=>{const tr=e.target.closest('[data-id]'),f=e.target.dataset.f;if(!tr||!f)return;const r=S.plan.rooms.find(x=>x.id===tr.dataset.id);if(!r)return;if(f==='name')r.name=e.target.value.slice(0,40)||'Room';else if(f==='type'){r.type=e.target.value}else{const v=parseFloat(e.target.value);if(isFinite(v))r[f]=f==='w'||f==='d'?Math.max(2,v):v}savePlan();buildRooms();syncItems(true);refreshPanels()});
+function showLayout(){if(document.activeElement&&$('#roomRows').contains(document.activeElement))return;$('#roomRows').innerHTML=S.plan.rooms.map(r=>`<div class="rc" data-id="${esc(r.id)}"><div class="r1"><input data-f="name" value="${esc(r.name)}" aria-label="Room name"><select data-f="type" aria-label="Room type">${TYPES.map(([v,l])=>`<option value="${v}"${v===r.type?' selected':''}>${l}</option>`).join('')}</select><button class="x" data-delroom aria-label="Delete room">✕</button></div><div class="dims">${[['x','x'],['z','z'],['w','Width'],['d','Depth']].map(([f,l])=>`<label>${l} ft<input data-f="${f}" type="number" inputmode="decimal" step="0.5" value="${r[f]}"></label>`).join('')}</div></div>`).join('');const fp=S.plan.fp,ids=fp?.all||(fp?.asset?[fp.asset]:[]);$('#fpImg').hidden=!ids.length;$('#fpImg').innerHTML=ids.map((a,i)=>`<img src="/_blob/${esc(a)}" alt="Saved floor plan photo ${i+1}">`).join('')}
+$('#roomRows').addEventListener('change',e=>{const tr=e.target.closest('[data-id]'),f=e.target.dataset.f;if(!tr||!f)return;const r=S.plan.rooms.find(x=>x.id===tr.dataset.id);if(!r)return;if(f==='name')r.name=e.target.value.slice(0,40)||'Room';else if(f==='type'){r.type=e.target.value}else{const v=parseFloat(e.target.value);if(isFinite(v)&&(f==='w'||f==='d'))delete S.plan.approx;if(isFinite(v))r[f]=f==='w'||f==='d'?Math.max(2,v):v}savePlan();buildRooms();syncItems(true);refreshPanels()});
 $('#roomRows').addEventListener('click',e=>{if(!e.target.closest('[data-delroom]'))return;const id=e.target.closest('[data-id]').dataset.id;S.plan.rooms=S.plan.rooms.filter(r=>r.id!==id);savePlan();buildRooms();syncItems(true);showLayout()});
 $('#addRoom').onclick=()=>{const b=bounds();S.plan.rooms.push({id:'r'+uid(),name:'New room',type:'other',x:b.x1,z:b.z0,w:10,d:10,style:defStyle('other')});savePlan();buildRooms();fitOrbit();showLayout()};
 $('#resetPlan').onclick=()=>confirmIn($('#resetPlan'),'Replace the current rooms with the sample layout? Furniture stays where it is.',()=>{S.plan={...samplePlan(),sample:false};savePlan();buildRooms();syncItems(true);fitOrbit();showLayout()});
 
 /* floor plan upload → Claude */
-$('#fpFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const msg=$('#fpMsg');
- try{msg.textContent='Preparing image…';const blob=await toJpeg(f,1600);let asset=null;if(assets){asset=await assets.upload(blob);S.plan.fp={asset:asset.id};showLayout()}
-  if(!sample||!limits.images){msg.textContent='Saved. Claude can\'t read images in this view, so type the room sizes below.';savePlan();return}
-  msg.textContent='Claude is reading the floor plan…';
-  const out=await sample.json(`You convert an apartment floor plan image into axis-aligned rectangles for a 3D planner.
-Return JSON only: {"rooms":[{"name":string,"type":"living"|"kitchen"|"dining"|"bedroom"|"study"|"bath"|"hall"|"other","x":number,"z":number,"w":number,"d":number}]}
+const FP={shots:[],prev:null,items:null,busy:false},FPMAX=8;
+/* Untouched sample furniture gives way to a few basics that fit the new rooms. Pieces someone placed stay. */
+const BASICS={living:['rug','sofa','drum','tvcane','lamp','plant'],kitchen:['kitchen'],dining:['dining'],bedroom:['bed','night','dresser'],study:['desk','ochair','shelf']};
+function basics(){const old=Object.values(S.items);if(!old.length||!old.every(i=>i.sample))return null;const was=clone(S.items);S.items={};const seen={};let n=0;
+ for(const rm of [...S.plan.rooms].sort((a,b)=>b.w*b.d-a.w*a.d)){if(seen[rm.type+rm.name])continue;seen[rm.type+rm.name]=1;for(const k of BASICS[rm.type]||[]){const c=CM[k],p=c&&c.w<rm.w&&c.d<rm.d&&autoPlace(rm,k,c.w,c.d);if(!p)continue;const it={id:'i'+uid(),k,x:p.x,z:p.z,r:p.r||0};S.items[it.id]=it;n++}}
+ if(!n){S.items=was;return null}materialized=true;Object.values(S.items).forEach(writeItem);return was}
+function renderFp(){const n=FP.shots.length;$('#fpPick').hidden=n>0;$('#fpMore').hidden=!n;$('#fpShots').hidden=!n;$('#fpShots').innerHTML=FP.shots.map((s,i)=>`<figure><img src="${esc(s.url)}" alt="Photo ${i+1}"><button type="button" data-fpx="${i}" aria-label="Remove photo ${i+1}">✕</button></figure>`).join('')+(n&&n<FPMAX?'<label class="add" for="fpFile">Add another</label>':'');$('#fpBack').hidden=!FP.prev}
+$('#fpShots').onclick=e=>{const b=e.target.closest('[data-fpx]');if(!b||FP.busy)return;const [s]=FP.shots.splice(+b.dataset.fpx,1);URL.revokeObjectURL(s.url);renderFp()};
+$('#fpFile').onchange=async e=>{const files=[...e.target.files],m=$('#fpMsg');e.target.value='';if(!files.length||FP.busy)return;m.textContent='Opening…';let bad=0,over=false;
+ for(const f of files){if(FP.shots.length>=FPMAX){over=true;break}try{const blob=await toJpeg(f,1600);FP.shots.push({blob,url:URL.createObjectURL(blob)})}catch(x){bad++}}
+ m.textContent=[over?`${FPMAX} photos is the most at once.`:'',bad?`${bad===1?'One file':bad+' files'} couldn't be opened. Try a screenshot, or save it as JPEG.`:''].filter(Boolean).join(' ');renderFp()};
+$('#fpBack').onclick=()=>{if(!FP.prev||FP.busy)return;S.plan=FP.prev;FP.prev=null;if(FP.items){for(const id of Object.keys(S.items))removeItem(id);S.items=FP.items;FP.items=null;materialized=false;materialize();for(const id in S.items)writeItem(S.items[id])}savePlan();buildRooms();fitOrbit();syncItems(true);refreshPanels();showLayout();renderFp();$('#fpMsg').textContent='Your old rooms are back.'};
+$('#fpGo').onclick=async()=>{const msg=$('#fpMsg');if(FP.busy||!FP.shots.length)return;const ups=FP.shots.map(s=>s.blob),extra=$('#fpText').value.trim(),prev=clone(S.plan);let fp=null;FP.busy=true;$('#fpGo').disabled=true;
+ const clear=()=>{FP.shots.forEach(s=>URL.revokeObjectURL(s.url));FP.shots=[];$('#fpText').value=''};
+ const saveFp=async()=>{if(!assets)return null;const ids=(await Promise.all(ups.map(b=>assets.upload(b)))).map(a=>a.id);return{asset:ids[0],all:ids}};
+ try{const max=limits.images?.maxCount||0;
+  if(!sample||!max){fp=await saveFp();if(fp){S.plan.fp=fp;savePlan();showLayout();clear()}msg.textContent=(fp?'Photos saved. ':'')+'Claude can\'t read photos in this view, so type the room sizes below.';return}
+  msg.textContent='Claude is working out the rooms. This can take a minute.';
+  const out=await sample.json(`You turn photos of a home into axis-aligned rectangles for a 3D floor planner. The images are either a floor plan image (a screenshot, or a photo of a printed or hand-drawn plan, maybe tilted or split over several photos or floors) or photos taken inside the rooms, or a mix.
+Return JSON only: {"rooms":[{"name":string,"type":"living"|"kitchen"|"dining"|"bedroom"|"study"|"bath"|"hall"|"other","x":number,"z":number,"w":number,"d":number}],"estimated":boolean,"note":string}
 Units are feet. Origin (0,0) is the plan's top-left. x grows right, z grows down. w is width along x, d is depth along z.
-Use printed dimensions when visible (e.g. 12'6" = 12.5). Adjacent rooms must share edges exactly, with no gaps or overlaps. Split L-shaped spaces into rectangles with the same name. Closets, laundry and pantry are "other". Entries and corridors are "hall". If there is a second bedroom, type it "study" (it doubles as a guest room). Round to the nearest 0.5 ft.`,{images:[blob],modelTier:'complex'});
-  const rooms=(out?.rooms||[]).filter(r=>isFinite(r.x)&&isFinite(r.z)&&r.w>=2&&r.d>=2).slice(0,24).map(r=>{const type=TYPES.some(t=>t[0]===r.type)?r.type:'other';return{id:'r'+uid(),name:String(r.name||'Room').slice(0,40),type,x:+r.x,z:+r.z,w:+r.w,d:+r.d,style:defStyle(type)}});
-  if(!rooms.length)throw{message:'No rooms found'};
-  S.plan.rooms=rooms;S.plan.sample=false;savePlan();buildRooms();fitOrbit();syncItems(true);showLayout();
-  msg.textContent=`Found ${rooms.length} rooms, ${rooms.reduce((s,r)=>s+r.w*r.d,0)} sq ft. Check the sizes below against the listing.`;
- }catch(err){msg.textContent=err?.code==='not_granted'?'Claude isn\'t available in this view.':'Couldn\'t read it: '+(err?.message||'try a clearer image')}};
+If there is a plan, follow it and use printed dimensions when visible (e.g. 12'6" = 12.5, convert metres to feet). Use room photos only to fill in what the plan leaves out. Put a second floor beside the first with a 4 ft gap.
+If there are only room photos: include each room you can see once, even when several photos show it. Work out which rooms connect from doorways and shared views. Estimate sizes from things of known size: interior doors are about 6'8" tall and 2'6" to 3' wide, counters 3' high and 2' deep, a queen bed 5' by 6'8". Do not invent rooms nobody photographed, except a hall needed to join them.
+Adjacent rooms must share edges exactly, with no gaps or overlaps. Split L-shaped spaces into rectangles with the same name. Closets, laundry and pantry are "other". Entries and corridors are "hall". If there is a second bedroom, type it "study" (it doubles as a guest room). Round to the nearest 0.5 ft.
+"estimated" is true when the sizes were not printed on a plan or given by the person. "note" is one short plain sentence naming the size or room you are least sure of, or "". If the images show no home or plan, return {"rooms":[],"estimated":true,"note":"why"}.${extra?`\nThe person adds (trust their measurements over your estimates): ${JSON.stringify(extra)}`:''}`,{images:ups.slice(0,max),modelTier:'complex'});
+  const got=(Array.isArray(out?.rooms)?out.rooms:[]).map(r=>({...r,x:+r?.x,z:+r?.z,w:+r?.w,d:+r?.d})).filter(r=>[r.x,r.z,r.w,r.d].every(Number.isFinite)&&r.w>=2&&r.d>=2&&r.w<=200&&r.d<=200).slice(0,24);
+  if(!got.length)throw{message:String(out?.note||'').slice(0,160)||'no rooms found. Try a clearer or straighter photo.'};
+  const x0=Math.min(...got.map(r=>r.x)),z0=Math.min(...got.map(r=>r.z));
+  const rooms=got.map(r=>{const type=TYPES.some(t=>t[0]===r.type)?r.type:'other';return{id:'r'+uid(),name:String(r.name||'Room').slice(0,40),type,x:r.x-x0,z:r.z-z0,w:r.w,d:r.d,style:defStyle(type)}});
+  let lost='';try{fp=await saveFp()}catch(x){lost=' The photos themselves didn\'t save.'}
+  FP.prev=prev;S.plan.rooms=rooms;if(fp)S.plan.fp=fp;if(out.estimated===false)delete S.plan.approx;else S.plan.approx=true;FP.items=basics();savePlan();buildRooms();fitOrbit();syncItems(true);refreshPanels();showLayout();clear();
+  msg.textContent=`Found ${rooms.length} ${rooms.length===1?'room':'rooms'}, about ${Math.round(rooms.reduce((s,r)=>s+r.w*r.d,0))} sq ft. ${S.plan.approx?'Sizes are estimates, so measure a wall or two and fix them below.':'Check the sizes below against the plan.'}${out.note?' '+String(out.note).slice(0,200):''}${lost}`;
+ }catch(err){msg.textContent=err?.code==='not_granted'?'Claude isn\'t available in this view.':err?.code==='rate_limited'?'Claude is busy. Your photos are still here, so try again in a minute.':'Couldn\'t work it out: '+(err?.message||'try a clearer photo')}
+ finally{FP.busy=false;$('#fpGo').disabled=false;renderFp()}};
 
 async function toJpeg(file,max){const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();const s=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*s);c.height=Math.round(img.naturalHeight*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(r,'image/jpeg',.86))}finally{URL.revokeObjectURL(url)}}
 

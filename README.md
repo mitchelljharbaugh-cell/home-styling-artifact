@@ -6,7 +6,7 @@ Work out your taste, fix the rooms you have and plan the next ones, for one pers
 - **Find what works for both.** Two people swipe on their own, then see what they share and how to bridge the rest.
 - **Get a straight answer.** Add a photo of a room or a piece and ask: keep it, buy it, where does it go, what's wrong here?
 - **Reimagine a room.** Claude redesigns it from your photo, change by change, with costs and one thing to do today.
-- **Plan it in 3D.** Upload a floor plan or type in room sizes, then place furniture to scale and walk through.
+- **Plan it in 3D.** Add photos of a floor plan, or of the rooms themselves, and Claude builds the layout. Or type in room sizes. Then place furniture to scale and walk through.
 - **Shop for it.** Turn ideas into a list, with searches for new and secondhand.
 
 ## Make your own
